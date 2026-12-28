@@ -1,0 +1,44 @@
+{
+  "version": 2,
+  "unit": "USD",
+  "maxAgeMs": 200,
+  "maxNotional": "125",
+  "instruments": [
+    {
+      "symbol": "FUT",
+      "step": "0.1",
+      "tick": "0.01",
+      "multiplier": "50"
+    }
+  ],
+  "rows": [
+    {
+      "kind": "submit",
+      "symbol": "FUT",
+      "order": "O1",
+      "intent": "I1",
+      "at": 100,
+      "signalAt": 50,
+      "received": 60,
+      "qty": "0.3",
+      "price": "-8.25",
+      "ready": true,
+      "halted": false,
+      "source": "live"
+    },
+    {
+      "kind": "fill",
+      "at": 120,
+      "order": "O1",
+      "qty": "0.1",
+      "fillId": "A"
+    },
+    {
+      "kind": "fill",
+      "at": 140,
+      "order": "O1",
+      "qty": "0.2",
+      "fillId": "B"
+    }
+  ]
+}

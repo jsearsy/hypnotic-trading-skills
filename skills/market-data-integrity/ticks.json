@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "mode": "ticks",
+  "maxLagMs": 10,
+  "ranges": [
+    {
+      "symbol": "PAIR",
+      "first": 71,
+      "last": 72
+    }
+  ],
+  "rows": [
+    {
+      "symbol": "PAIR",
+      "sequence": 71,
+      "event": 500,
+      "received": 502,
+      "price": "1.00000001",
+      "source": "live"
+    },
+    {
+      "symbol": "PAIR",
+      "sequence": 72,
+      "event": 500,
+      "received": 504,
+      "price": "1.00000002",
+      "source": "live"
+    }
+  ]
+}

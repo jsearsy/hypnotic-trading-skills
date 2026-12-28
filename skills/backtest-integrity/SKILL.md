@@ -1,22 +1,22 @@
 ---
 name: backtest-integrity
-description: "Review closed backtest trades for point-in-time leakage, holdout overlap, impossible fills and cost accounting."
+description: "Review closed trades and marked positions for point-in-time leakage, walk-forward overlap, execution timing and cost arithmetic."
 ---
 
 # backtest integrity
 
-Review existing evidence offline. Do not modify source data or call external services.
-First name the claim and the observation that would refute it.
+Review existing evidence offline. Name the claim and a possible counterexample first. Never modify source records or call external services.
 
-Use a predeclared holdoutMs and a nonnegative minCost per round trip in the same integer unit as P&L. Supply one row per closed trade with unique id, split train or test, available (latest availability of any feature or eligibility input), decision, fill, exit, gross, cost and net. Never substitute the period end for the actual release time.
+Supply globally traceable trade IDs, split train or test, available (latest release of any feature or eligibility input), decision, fill, gross, cost and net. Require available <= decision < fill <= outcome. Never substitute accounting period end for release. Tied decision and fill timestamps require finer evidence.
 
-Training outcomes must precede holdout. Test decisions may begin at holdout. Require available <= decision < fill <= exit. Resolve timestamp ties with finer evidence before dismissing a finding. Check net = gross minus nonnegative costs. Confirm the cost floor against the experiment plan.
+Legacy [example.json](example.json) uses one holdoutMs, closed trades with exit and integer monetary amounts. Its minCost and costs are nonnegative.
 
-Separately trace delistings, universe membership, corporate actions, feature revisions, fit windows, abandoned trials, overlapping labels, slippage and spread assumptions. Report each unverified control. The script cannot infer these from trade rows. No performance or profitability conclusion follows from arithmetic consistency.
+Version 2 [v2.json](v2.json) accepts a reporting unit, decimal minCost and folds. Declare each fold's unique id, holdoutMs and exclusive endMs before examining performance. Reference the fold on each row. IDs must be unique within a fold. Supply exactly one outcome timestamp, exit for a closed trade or mark for a position valued while open. Use point-in-time marks and include costs incurred through that instant. Marked results are not realized returns. Signed decimal cost includes fees, funding and rebates. Require cost >= minCost and net = gross minus cost.
+
+Every fold needs both partitions. Training outcomes precede holdout. Test decisions start at or after holdout and outcomes precede endMs. Review overlapping test folds before pooling. Separately verify universe membership, expiries, corporate actions, rolls, FX rates, marks, input revisions, fit windows, slippage and trial selection. Evidence must share one reporting unit. Optional row unit must agree with the input. Arithmetic checks cannot establish a fair valuation or profitability.
 
 ## Run
 
-From this skill directory use `node scripts/check.mjs input.json` (Node 22+).
-See [example.json](example.json) for a synthetic input. Use a single UTF-8 JSON object with unique keys, rows in an array and nonnegative integer epoch milliseconds. All numbers must be safe integers. If conversion is needed, document the mapping and reconcile input and output counts. Never invent missing fields or thresholds.
+From this directory run `node scripts/check.mjs input.json` (Node 22+). Use one UTF-8 JSON object with unique keys and a rows array. Omitted version means legacy. Set numeric version 2 for extended inputs. Times are nonnegative integer epoch milliseconds. JSON numbers must be safe integers without exponents. Decimal fields use quoted plain base-ten strings with up to 36 whole and 18 fractional digits. Reject excess precision before conversion.
 
-Exit 0 means the listed checks passed, 2 means findings, 1 means invalid input. Report scope, counts, first affected row (one-based where available), unknowns and a minimal synthetic regression for a verified defect. Keep raw trading records private. Never treat a clean result as deployment approval.
+Keep vendor mappings separate. Reconcile source counts and record conversions. Never invent missing fields. Exit 0 means listed checks passed, 2 means findings, 1 means invalid input. Report counts, first affected row (one-based where available), scope and unknowns. Use only synthetic cases for public regressions. No result authorizes deployment.

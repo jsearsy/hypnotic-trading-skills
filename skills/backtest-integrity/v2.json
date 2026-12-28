@@ -1,0 +1,38 @@
+{
+  "version": 2,
+  "unit": "USD",
+  "minCost": "-0.001",
+  "folds": [
+    {
+      "id": "W1",
+      "holdoutMs": 100,
+      "endMs": 200
+    }
+  ],
+  "rows": [
+    {
+      "id": "A",
+      "fold": "W1",
+      "split": "train",
+      "available": 1,
+      "decision": 2,
+      "fill": 3,
+      "exit": 90,
+      "gross": "1.005",
+      "cost": "0.001",
+      "net": "1.004"
+    },
+    {
+      "id": "B",
+      "fold": "W1",
+      "split": "test",
+      "available": 95,
+      "decision": 101,
+      "fill": 102,
+      "mark": 150,
+      "gross": "-0.25",
+      "cost": "-0.001",
+      "net": "-0.249"
+    }
+  ]
+}

@@ -14,6 +14,7 @@ try {
   ok(process.argv.length === 3);
   const input = readInput(process.argv[2]);
   ok(Array.isArray(input.rows));
+  ok(input.version === undefined || input.version === 1 || input.version === 2);
   const summary = audit(input);
   const failed = Object.keys(issues).length > 0;
   console.log(JSON.stringify({ verdict: failed ? 'FINDINGS' : 'CHECKS_PASSED', summary, issues }));
@@ -45,42 +46,106 @@ function readInput(path) {
   return value;
 }
 
-function audit({ startMs, endMs, symbols, maxLagMs, rows }) {
-  const minute = 60000;
-  ok(integer(startMs) && integer(endMs) && endMs > startMs);
-  ok(startMs % minute === 0 && endMs % minute === 0);
-  ok(integer(maxLagMs) && maxLagMs > 0 && Array.isArray(symbols) && symbols.length);
+// Scale plain decimal strings once. Keep every comparison exact.
+function decimal(value) {
+  ok(typeof value === 'string' && /^-?(?:0|[1-9]\d{0,35})(?:\.\d{1,18})?$/.test(value));
+  const [whole, fraction = ''] = value.replace(/^-/, '').split('.');
+  const magnitude = BigInt(whole + fraction.padEnd(18, '0'));
+  return value.startsWith('-') ? -magnitude : magnitude;
+}
+
+function coverage(input) {
+  const { version, mode, ranges, symbols, startMs, endMs } = input;
+  if (version === 2 && mode === 'ticks') {
+    ok(Array.isArray(ranges) && ranges.length && input.windows === undefined);
+    const bounds = new Map();
+    let expected = 0;
+    for (const { symbol, first, last } of ranges) {
+      ok(id(symbol) && !bounds.has(symbol) && integer(first) && integer(last) && first <= last);
+      bounds.set(symbol, { first, last });
+      expected += last - first + 1;
+    }
+    return { expected, read(r) {
+      ok(integer(r.sequence) && integer(r.event));
+      const range = bounds.get(r.symbol);
+      return {
+        inside: range && r.sequence >= range.first && r.sequence <= range.last,
+        slot: r.sequence, end: r.event, price: decimal(r.price),
+      };
+    }};
+  }
+
+  ok(Array.isArray(symbols) && symbols.length && symbols.every(id));
   const universe = new Set(symbols);
-  ok(symbols.every(id) && universe.size === symbols.length);
-  const expected = (endMs - startMs) / minute * symbols.length;
-  ok(integer(expected));
+  ok(universe.size === symbols.length);
+  let windows;
+  if (version === 2) {
+    ok(mode === 'bars' && ranges === undefined);
+    windows = input.windows;
+  } else {
+    ok(mode === undefined && input.windows === undefined && ranges === undefined);
+    ok(startMs % 60000 === 0);
+    windows = [{ start: startMs, end: endMs, intervalMs: 60000 }];
+  }
+  ok(Array.isArray(windows) && windows.length);
+  let expected = 0, priorEnd = 0;
+  for (const { start, end, intervalMs } of windows) {
+    ok(integer(start) && integer(end) && start >= priorEnd && end > start);
+    ok(integer(intervalMs) && intervalMs > 0 && (end - start) % intervalMs === 0);
+    expected += (end - start) / intervalMs * universe.size;
+    priorEnd = end;
+  }
+  return { expected, read(r) {
+    ok(integer(r.start));
+    if (version !== 2) ok(integer(r.close) && r.close > 0);
+    // Binary search because long histories can contain thousands of sessions.
+    let lo = 0, hi = windows.length;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (windows[mid].end <= r.start) lo = mid + 1;
+      else hi = mid;
+    }
+    const w = windows[lo];
+    return {
+      inside: universe.has(r.symbol) && w && r.start >= w.start && (r.start - w.start) % w.intervalMs === 0,
+      slot: r.start, end: w && r.start + w.intervalMs,
+      price: version === 2 ? decimal(r.close) : r.close,
+    };
+  }};
+}
+
+function audit(input) {
+  const { maxLagMs, rows, mode } = input;
+  const { expected, read } = coverage(input);
+  ok(integer(expected) && integer(maxLagMs) && maxLagMs > 0);
   const slots = new Map();
   let live = 0, repaired = 0, late = 0, duplicates = 0, revisions = 0, previous = -1;
   for (const [i, r] of rows.entries()) {
-    const { symbol, start, received, close, source } = r;
-    ok(id(symbol) && integer(start) && integer(received) && integer(close) && close > 0);
-    ok(['live', 'repair'].includes(source));
+    const { symbol, received, source } = r;
+    ok(id(symbol) && integer(received) && ['live', 'repair'].includes(source));
+    const { inside, slot, end, price } = read(r);
     if (received < previous) flag('receipt_order', i + 1);
     previous = received;
-    if (!universe.has(symbol) || start < startMs || start >= endMs || start % minute) {
+    if (!inside) {
       flag('outside_grid', i + 1);
       continue;
     }
-    const lag = received - start - minute;
+    const lag = received - end;
     if (lag < 0) {
       flag('premature', i + 1);
       continue;
     }
-    const key = JSON.stringify([symbol, start]);
+    const key = JSON.stringify([symbol, slot]);
     if (slots.has(key)) {
-      if (slots.get(key) === close) duplicates++;
+      const prior = slots.get(key);
+      if (prior.price === price && prior.end === end) duplicates++;
       else {
         revisions++;
-        flag('changed_close', i + 1);
+        flag(mode === 'ticks' ? 'changed_tick' : 'changed_close', i + 1);
       }
       continue;
     }
-    slots.set(key, close);
+    slots.set(key, { price, end });
     if (source === 'repair') repaired++;
     else if (lag >= maxLagMs) late++;
     else live++;

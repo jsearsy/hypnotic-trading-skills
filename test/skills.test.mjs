@@ -7,10 +7,10 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const skills = ['market-data-integrity', 'backtest-integrity', 'execution-safety'];
-function probe(index, name, change, code, issue, inspect, transform = text => text) {
+function probe(index, name, change, code, issue, inspect, transform = text => text, fixture = 'example.json') {
   test(skills[index] + ': ' + name, t => {
     const skill = fileURLToPath(new URL('../skills/' + skills[index] + '/', import.meta.url));
-    const source = JSON.parse(readFileSync(join(skill, 'example.json'), 'utf8'));
+    const source = JSON.parse(readFileSync(join(skill, fixture), 'utf8'));
     change(source, source.rows);
     const dir = mkdtempSync(join(tmpdir(), 'skill-test-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -72,3 +72,70 @@ probe(2, 'more fills after completion', (_, r) => {
   r[1].qty = 10;
   r[2] = {...r[1], fillId: 'F2'};
 }, 2, 'overfill');
+
+function extended(i, name, change, code, issue, inspect, fixture = 'v2.json') {
+  probe(i, name, change, code, issue, inspect, undefined, fixture);
+}
+for (let i = 0; i < skills.length; i++) {
+  extended(i, 'extended baseline', () => {}, 0);
+  extended(i, 'unknown version', x => x.version = 99, 1);
+}
+extended(0, 'closed session gap', (_, r) => r[1].start = 1500, 2, 'outside_grid');
+extended(0, 'windows overlap', x => x.windows[1].start = 500, 1);
+extended(0, 'unrepresentable partial interval', x => x.windows[0].end++, 1);
+extended(0, 'mixed interval grid', x => x.windows[1].intervalMs = 500, 2,
+  'incomplete_live_coverage', s => assert.equal(s.missing, 1));
+extended(0, 'round-the-clock 24h bar', (x, r) => {
+  x.windows = [{start: 0, end: 86400000, intervalMs: 86400000}];
+  r.pop();
+  Object.assign(r[0], {start: 0, received: 86400000});
+}, 0);
+extended(0, 'equal fractional closes', (_, r) => r.push({...r[1], close: '0.00'}), 0,
+  null, s => assert.equal(s.duplicates, 1));
+function tick(name, change, code, issue, inspect) {
+  extended(0, name, change, code, issue, inspect, 'ticks.json');
+}
+tick('events with identical timestamps', () => {}, 0);
+tick('leading and trailing tick gaps', x => { x.ranges[0].first--; x.ranges[0].last++; }, 2,
+  'incomplete_live_coverage', s => assert.equal(s.missing, 2));
+tick('sub-cent revision', (_, r) => r.push({...r[1], price: '1.000000020000000001'}), 2, 'changed_tick');
+tick('tick backfill', (_, r) => r[0].source = 'repair', 2, 'incomplete_live_coverage');
+tick('tick deadline', (_, r) => r[1].received = 510, 2, 'incomplete_live_coverage');
+tick('unsafe sequence', (_, r) => r[0].sequence = 2 ** 53, 1);
+extended(1, 'late training mark', (_, r) => { delete r[0].exit; r[0].mark = 100; }, 2,
+  'training_overlaps_test');
+extended(1, 'ambiguous outcome', (_, r) => r[1].exit = 151, 1);
+extended(1, 'mark outside test', (_, r) => r[1].mark = 200, 2, 'outside_test_window');
+extended(1, 'unsubstantiated rebate', x => x.minCost = '0', 2, 'cost_below_floor');
+extended(1, 'smallest cash discrepancy', (_, r) => r[1].net = '-0.249000000000000001', 2, 'pnl_mismatch');
+extended(1, 'missing partition in second fold', x => x.folds.push({id:'W2', holdoutMs:200, endMs:300}),
+  2, 'missing_partition');
+extended(1, 'walk forward', (x, r) => {
+  x.folds.push({id:'W2', holdoutMs:200, endMs:300});
+  r.push({...r[0], fold:'W2'}, {...r[1], fold:'W2', decision:201, fill:202, mark:203});
+}, 0);
+extended(2, 'fractional notional at limit', x => x.maxNotional = '123.75', 0);
+extended(2, 'signed contract exposure', x => x.maxNotional = '123.749999999999999999', 2, 'order_limit');
+extended(2, 'fractional overfill', (_, r) => r[2].qty = '0.200000000000000001', 2, 'overfill');
+extended(2, 'incorrect lot', (_, r) => r[0].qty = '0.31', 2, 'quantity_step');
+extended(2, 'incorrect tick', (_, r) => r[0].price = '1.001', 2, 'price_tick');
+extended(2, 'decimal precision loss', (_, r) => r[0].price = '1.0000000000000000001', 1);
+extended(2, 'unknown contract', (_, r) => r[0].symbol = 'MISSING', 1);
+function normalized(x) {
+  delete x.instruments[0].multiplier;
+  x.instruments[0].model = 'normalized';
+}
+extended(2, 'inverse contract exposure missing', normalized, 1);
+extended(2, 'inverse contract exposure above cap', (x, r) => {
+  normalized(x);
+  r[0].exposure = '125.01';
+}, 2, 'order_limit', s => assert.equal(s.normalized, 1));
+
+extended(1, 'mixed reporting units', (_, r) => r[1].unit = 'EUR', 2, 'unit_mismatch');
+extended(2, 'mismatched fill instrument', (x, r) => {
+  x.instruments.push({...x.instruments[0], symbol:'OTHER'});
+  r[1].symbol = 'OTHER';
+}, 2, 'instrument_mismatch');
+extended(2, 'off-tick fill price', (_, r) => r[1].price = '1.00001', 2, 'fill_tick');
+extended(2, 'conflicting contract currency', x => x.instruments[0].unit = 'EUR', 1);
+extended(2, 'mixed event units', (_, r) => r[0].unit = 'EUR', 2, 'unit_mismatch');

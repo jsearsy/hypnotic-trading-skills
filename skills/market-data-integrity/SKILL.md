@@ -1,22 +1,26 @@
 ---
 name: market-data-integrity
-description: "Audit completed one-minute candle coverage, late receipts, revisions, duplicates and historical repairs in captured market data."
+description: "Audit completed bars at any declared millisecond interval or sequenced ticks for gaps, delays, revisions and historical repairs."
 ---
 
 # market data integrity
 
-Review existing evidence offline. Do not modify source data or call external services.
-First name the claim and the observation that would refute it.
+Review existing evidence offline. Name the claim and a possible counterexample first. Never modify source records or call external services.
 
-Confirm the expected active one-minute grid independently of the observations. Use one contiguous session segment per input. Split at breaks and changes in the symbol universe. Never shrink the grid to match arrivals. If the exchange calendar or instrument eligibility is unknown, report that limitation.
+Establish expected coverage from an independent calendar or sequence contract. Never derive the bounds from arrivals. Use stable opaque symbol IDs and preserve receipt order. Provide symbol, received, source (live or repair) for every row. Require positive maxLagMs. Check vendor delay flags separately.
 
-Use [startMs,endMs) aligned to minutes, distinct case-sensitive symbols, and positive maxLagMs. In receipt order supply symbol, minute start (start), local receipt time (received), positive integer close in a consistent fixed unit, and source live or repair. Preserve repeated observations. Only classify original real-time receipts as live. Flag delayed vendor status separately. Never use archive timestamps as proof of timeliness.
+### Bars
 
-The first nonpremature observation owns each symbol-minute. Lag must be strictly below maxLagMs. Repeats compare closes against that first value. A later correction cannot restore live coverage. Report expected = live + repaired + late + missing, plus duplicates and revisions. Inspect changed OHLC and volume separately. Cross-check a second feed by symbol and minute before claiming price agreement.
+Legacy [example.json](example.json) uses minute-aligned [startMs,endMs), symbols and positive integer close values. For version 2 see [v2.json](v2.json). Set mode bars, symbols and sorted disjoint windows. Each window has inclusive start, exclusive end and positive intervalMs. Anchor the grid at start and include whole intervals only. Use separate windows for breaks, short final bars and irregular session lengths. Provide row start and signed decimal close. Each symbol must cover every slot. Split inputs when active symbols change.
+
+### Ticks
+
+Version 2 mode ticks uses [ticks.json](ticks.json). Provide one inclusive first-to-last range per symbol and rows with sequence, event time and signed decimal price. Sequence, rather than event time, identifies ticks. Require independent contiguous per-symbol numbers. Split at resets. Never renumber observed arrivals or infer a gap from elapsed time. For sparse or globally sequenced streams without independent per-symbol ranges, report coverage unknown.
+
+The first nonpremature observation owns each slot. Receipt lag from bar end or event must be below maxLagMs. A repair never restores live coverage. Report expected = live + repaired + late + missing, plus duplicate and revised observations. Revisions compare the first price and event time only. Independently check volume, OHLC, quote fields and cross-feed agreement.
 
 ## Run
 
-From this skill directory use `node scripts/check.mjs input.json` (Node 22+).
-See [example.json](example.json) for a synthetic input. Use a single UTF-8 JSON object with unique keys, rows in an array and nonnegative integer epoch milliseconds. All numbers must be safe integers. If conversion is needed, document the mapping and reconcile input and output counts. Never invent missing fields or thresholds.
+From this directory run `node scripts/check.mjs input.json` (Node 22+). Use one UTF-8 JSON object with unique keys and a rows array. Omitted version means legacy. Set numeric version 2 for extended inputs. Times are nonnegative integer epoch milliseconds. JSON numbers must be safe integers without exponents. Decimal fields use quoted plain base-ten strings with up to 36 whole and 18 fractional digits. Reject excess precision before conversion.
 
-Exit 0 means the listed checks passed, 2 means findings, 1 means invalid input. Report scope, counts, first affected row (one-based where available), unknowns and a minimal synthetic regression for a verified defect. Keep raw trading records private. Never treat a clean result as deployment approval.
+Keep vendor mappings separate. Reconcile source counts and record conversions. Never invent missing fields. Exit 0 means listed checks passed, 2 means findings, 1 means invalid input. Report counts, first affected row (one-based where available), scope and unknowns. Use only synthetic cases for public regressions. No result authorizes deployment.

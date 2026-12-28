@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "mode": "bars",
+  "maxLagMs": 100,
+  "symbols": [
+    "CONTRACT"
+  ],
+  "windows": [
+    {
+      "start": 500,
+      "end": 1500,
+      "intervalMs": 1000
+    },
+    {
+      "start": 2500,
+      "end": 3500,
+      "intervalMs": 1000
+    }
+  ],
+  "rows": [
+    {
+      "symbol": "CONTRACT",
+      "start": 500,
+      "received": 1550,
+      "close": "-0.125",
+      "source": "live"
+    },
+    {
+      "symbol": "CONTRACT",
+      "start": 2500,
+      "received": 3550,
+      "close": "0",
+      "source": "live"
+    }
+  ]
+}
