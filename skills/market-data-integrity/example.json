@@ -1,0 +1,24 @@
+{
+  "startMs": 0,
+  "endMs": 120000,
+  "maxLagMs": 20000,
+  "symbols": [
+    "AAA"
+  ],
+  "rows": [
+    {
+      "symbol": "AAA",
+      "start": 0,
+      "received": 61000,
+      "close": 100,
+      "source": "live"
+    },
+    {
+      "symbol": "AAA",
+      "start": 60000,
+      "received": 121000,
+      "close": 102,
+      "source": "live"
+    }
+  ]
+}

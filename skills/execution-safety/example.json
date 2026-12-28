@@ -1,0 +1,31 @@
+{
+  "maxAgeMs": 10000,
+  "maxNotional": 2000,
+  "rows": [
+    {
+      "kind": "submit",
+      "order": "A",
+      "intent": "signal1",
+      "at": 62000,
+      "barEnd": 60000,
+      "received": 61000,
+      "qty": 10,
+      "price": 100,
+      "ready": true,
+      "halted": false,
+      "source": "live"
+    },
+    {
+      "kind": "fill",
+      "at": 63000,
+      "order": "A",
+      "qty": 6,
+      "fillId": "F1"
+    },
+    {
+      "kind": "cancel",
+      "at": 64000,
+      "order": "A"
+    }
+  ]
+}

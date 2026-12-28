@@ -1,0 +1,28 @@
+{
+  "holdoutMs": 100,
+  "minCost": 1,
+  "rows": [
+    {
+      "id": "A",
+      "split": "train",
+      "available": 5,
+      "decision": 10,
+      "fill": 11,
+      "exit": 90,
+      "gross": 10,
+      "cost": 1,
+      "net": 9
+    },
+    {
+      "id": "B",
+      "split": "test",
+      "available": 99,
+      "decision": 100,
+      "fill": 101,
+      "exit": 105,
+      "gross": -4,
+      "cost": 2,
+      "net": -6
+    }
+  ]
+}
